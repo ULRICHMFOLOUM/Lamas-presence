@@ -106,6 +106,11 @@ export default function AdminPage() {
   const [tolerance, setTolerance] = useState(15);
   const [appareilNom, setAppareilNom] = useState("");
   const [appareilCode, setAppareilCode] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState<{
+    kind: "SERVICE" | "HORAIRE" | "JOUR_FERIE" | "APPAREIL" | "GABARITS";
+    id: number;
+    label: string;
+  } | null>(null);
 
   const loadAll = useCallback(async () => {
     const [eRes, cRes] = await Promise.all([
@@ -305,6 +310,34 @@ export default function AdminPage() {
       body: JSON.stringify({ entity: "APPAREIL", id, autorise: !autorise }),
     });
     loadAll();
+  }
+
+  async function executeConfirmedDelete() {
+    if (!confirmDelete) return;
+    if (confirmDelete.kind === "GABARITS") {
+      const res = await fetch(`/api/enrolement?employeId=${confirmDelete.id}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      setBanner(data.message || data.error);
+      setConfirmDelete(null);
+      loadAll();
+      return;
+    }
+
+    const res = await fetch(
+      `/api/admin/config?entity=${confirmDelete.kind}&id=${confirmDelete.id}`,
+      { method: "DELETE" }
+    );
+    if (res.ok) {
+      setBanner(`« ${confirmDelete.label} » supprimé avec succès.`);
+      setConfirmDelete(null);
+      loadAll();
+    } else {
+      const data = await res.json();
+      setBanner(data.error || "Impossible de supprimer cet élément.");
+      setConfirmDelete(null);
+    }
   }
 
   async function updateUserRole(id: string, role: string) {
@@ -604,7 +637,13 @@ export default function AdminPage() {
                       {emp.empreintes.length > 0 && (
                         <button
                           type="button"
-                          onClick={() => deleteGabarits(emp)}
+                          onClick={() =>
+                            setConfirmDelete({
+                              kind: "GABARITS",
+                              id: emp.id,
+                              label: `Gabarits de ${emp.prenom} ${emp.nom} (${emp.matricule})`,
+                            })
+                          }
                           title="Supprimer les gabarits biométriques (départ employé)"
                           className="inline-flex items-center gap-1 rounded-full border border-red-200 bg-red-50/70 px-2.5 py-0.5 text-[10px] font-semibold text-[#E10600] hover:bg-[#E10600] hover:text-white cursor-pointer"
                         >
@@ -647,10 +686,22 @@ export default function AdminPage() {
               {config?.services.map((s) => (
                 <div
                   key={s.id}
-                  className="flex justify-between rounded-xl bg-[#F5F5F7] px-3 py-2 text-xs"
+                  className="flex items-center justify-between gap-2 rounded-xl bg-[#F5F5F7] px-3 py-2 text-xs"
                 >
-                  <span className="font-semibold text-[#1D1D1F]">{s.nom}</span>
-                  <span className="text-[#0018E6] font-semibold">{s._count.employes}</span>
+                  <span className="font-semibold text-[#1D1D1F] truncate">{s.nom}</span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-[#0018E6] font-semibold">{s._count.employes}</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setConfirmDelete({ kind: "SERVICE", id: s.id, label: `Service : ${s.nom}` })
+                      }
+                      title="Supprimer ce service"
+                      className="rounded-full p-1 text-[#E10600] hover:bg-red-100 cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -701,12 +752,24 @@ export default function AdminPage() {
               {config?.horaires.map((h) => (
                 <div
                   key={h.id}
-                  className="flex justify-between rounded-xl bg-[#F5F5F7] px-3 py-2 text-[11px]"
+                  className="flex items-center justify-between gap-2 rounded-xl bg-[#F5F5F7] px-3 py-2 text-[11px]"
                 >
                   <span className="font-semibold text-[#1D1D1F] truncate">{h.nom}</span>
-                  <span className="font-mono text-[#0018E6] shrink-0">
-                    {h.heureDebut} (±{h.toleranceMinutes}m)
-                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="font-mono text-[#0018E6]">
+                      {h.heureDebut} (±{h.toleranceMinutes}m)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setConfirmDelete({ kind: "HORAIRE", id: h.id, label: `Horaire : ${h.nom}` })
+                      }
+                      title="Supprimer cet horaire"
+                      className="rounded-full p-1 text-[#E10600] hover:bg-red-100 cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -746,10 +809,26 @@ export default function AdminPage() {
               {config?.joursFeries.map((jf) => (
                 <div
                   key={jf.id}
-                  className="flex justify-between rounded-xl bg-[#F5F5F7] px-3 py-2 text-[11px]"
+                  className="flex items-center justify-between gap-2 rounded-xl bg-[#F5F5F7] px-3 py-2 text-[11px]"
                 >
-                  <span className="font-semibold text-[#1D1D1F]">{jf.nom}</span>
-                  <span className="text-[#E10600] font-semibold">{formatDateFr(jf.date)}</span>
+                  <span className="font-semibold text-[#1D1D1F] truncate">{jf.nom}</span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-[#E10600] font-semibold">{formatDateFr(jf.date)}</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setConfirmDelete({
+                          kind: "JOUR_FERIE",
+                          id: jf.id,
+                          label: `Jour férié : ${jf.nom}`,
+                        })
+                      }
+                      title="Supprimer ce jour férié"
+                      className="rounded-full p-1 text-[#E10600] hover:bg-red-100 cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -788,22 +867,38 @@ export default function AdminPage() {
               {config?.appareils.map((a) => (
                 <div
                   key={a.id}
-                  className="flex items-center justify-between rounded-xl bg-[#F5F5F7] px-3 py-2 text-[11px]"
+                  className="flex items-center justify-between gap-2 rounded-xl bg-[#F5F5F7] px-3 py-2 text-[11px]"
                 >
-                  <div className="truncate pr-2">
+                  <div className="truncate pr-1">
                     <div className="font-semibold text-[#1D1D1F] truncate">{a.codePoste}</div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => toggleAppareil(a.id, a.autorise)}
-                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold cursor-pointer ${
-                      a.autorise
-                        ? "bg-emerald-50 text-emerald-700"
-                        : "bg-red-50 text-[#E10600]"
-                    }`}
-                  >
-                    {a.autorise ? "Autorisé" : "Bloqué"}
-                  </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => toggleAppareil(a.id, a.autorise)}
+                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold cursor-pointer ${
+                        a.autorise
+                          ? "bg-emerald-50 text-emerald-700"
+                          : "bg-red-50 text-[#E10600]"
+                      }`}
+                    >
+                      {a.autorise ? "Autorisé" : "Bloqué"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setConfirmDelete({
+                          kind: "APPAREIL",
+                          id: a.id,
+                          label: `Appareil : ${a.codePoste}`,
+                        })
+                      }
+                      title="Supprimer cet appareil"
+                      className="rounded-full p-1 text-[#E10600] hover:bg-red-100 cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -897,6 +992,47 @@ export default function AdminPage() {
             ))}
           </div>
         </div>
+        {/* Modal de confirmation de suppression */}
+        {confirmDelete && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-xs">
+            <div className="w-full max-w-sm space-y-4 rounded-[28px] border border-black/[0.08] bg-white p-6 shadow-2xl">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-red-50 text-[#E10600]">
+                  <Trash2 className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-[#1D1D1F]">
+                    Confirmer la suppression
+                  </h3>
+                  <p className="text-xs text-[#6E6E73]">
+                    Cette action sera enregistrée dans le journal d&apos;audit.
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-2xl bg-[#F5F5F7] px-4 py-3 text-xs font-semibold text-[#1D1D1F]">
+                {confirmDelete.label}
+              </div>
+
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(null)}
+                  className="rounded-full border border-black/[0.1] px-4 py-2 text-xs font-semibold text-[#1D1D1F] hover:bg-[#F5F5F7] cursor-pointer"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="button"
+                  onClick={executeConfirmedDelete}
+                  className="rounded-full bg-[#E10600] px-5 py-2 text-xs font-semibold text-white hover:bg-red-700 cursor-pointer"
+                >
+                  Supprimer définitivement
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

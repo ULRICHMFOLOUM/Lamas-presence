@@ -221,3 +221,65 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: "Erreur mise à jour configuration" }, { status: 500 });
   }
 }
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const session = await auth();
+    if (!session?.user || session.user.role !== "ADMINISTRATEUR") {
+      return NextResponse.json({ error: "Réservé à l'Administrateur" }, { status: 403 });
+    }
+
+    const { searchParams } = new URL(req.url);
+    const entity = String(searchParams.get("entity") || "");
+    const id = Number(searchParams.get("id"));
+
+    if (!entity || !id) {
+      return NextResponse.json({ error: "Paramètres entity et id requis" }, { status: 400 });
+    }
+
+    if (entity === "SERVICE") {
+      const deleted = await prisma.service.delete({ where: { id } });
+      await logAudit({
+        action: "SUPPRESSION_SERVICE",
+        cible: deleted.nom,
+        utilisateurId: session.user.id,
+      });
+      return NextResponse.json({ success: true });
+    }
+
+    if (entity === "HORAIRE") {
+      const deleted = await prisma.horaire.delete({ where: { id } });
+      await logAudit({
+        action: "SUPPRESSION_HORAIRE",
+        cible: deleted.nom,
+        utilisateurId: session.user.id,
+      });
+      return NextResponse.json({ success: true });
+    }
+
+    if (entity === "JOUR_FERIE") {
+      const deleted = await prisma.jourFerie.delete({ where: { id } });
+      await logAudit({
+        action: "SUPPRESSION_JOUR_FERIE",
+        cible: deleted.nom,
+        utilisateurId: session.user.id,
+      });
+      return NextResponse.json({ success: true });
+    }
+
+    if (entity === "APPAREIL") {
+      const deleted = await prisma.appareil.delete({ where: { id } });
+      await logAudit({
+        action: "SUPPRESSION_APPAREIL",
+        cible: deleted.codePoste,
+        utilisateurId: session.user.id,
+      });
+      return NextResponse.json({ success: true });
+    }
+
+    return NextResponse.json({ error: "Entité inconnue" }, { status: 400 });
+  } catch (error) {
+    console.error("DELETE /api/admin/config error:", error);
+    return NextResponse.json({ error: "Erreur suppression configuration" }, { status: 500 });
+  }
+}

@@ -112,6 +112,27 @@ function combineDateAndTime(baseIso: string, timeStr: string): string | null {
   return base.toISOString();
 }
 
+async function loadLamasLogoDataUrl(): Promise<string | null> {
+  try {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    await new Promise<void>((resolve, reject) => {
+      img.onload = () => resolve();
+      img.onerror = () => reject(new Error("Logo load failed"));
+      img.src = "/logo-lamas.png";
+    });
+    const canvas = document.createElement("canvas");
+    canvas.width = img.naturalWidth || 240;
+    canvas.height = img.naturalHeight || 150;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.drawImage(img, 0, 0);
+    return canvas.toDataURL("image/png");
+  } catch {
+    return null;
+  }
+}
+
 export default function RhPage() {
   const { data: session, status } = useSession();
   const [pointages, setPointages] = useState<RhPointage[]>([]);
@@ -207,14 +228,38 @@ export default function RhPage() {
     );
   });
 
-  function exportRapportRowsPDF(rows: Array<Record<string, unknown>>, title: string) {
+  async function exportRapportRowsPDF(rows: Array<Record<string, unknown>>, title: string) {
     const doc = new jsPDF();
+    const logoDataUrl = await loadLamasLogoDataUrl();
+
+    // En-tête officiel LAMAS avec logo
+    if (logoDataUrl) {
+      doc.addImage(logoDataUrl, "PNG", 14, 10, 28, 17);
+    }
+
+    const textStartX = logoDataUrl ? 46 : 14;
     doc.setFontSize(15);
     doc.setTextColor(0, 24, 230);
-    doc.text(title, 14, 18);
+    doc.text(title, textStartX, 16);
+
     doc.setFontSize(9);
-    doc.setTextColor(70);
-    doc.text(`LAMAS · Période ${repDebut} → ${repFin} · Généré le ${new Date().toLocaleString("fr-FR")}`, 14, 25);
+    doc.setTextColor(29, 29, 31);
+    doc.text("LAMAS · Satisfaction Guaranteed · Système Biométrique TATVIK TMF20", textStartX, 22);
+
+    doc.setFontSize(8.5);
+    doc.setTextColor(95);
+    doc.text(
+      `Période : ${repDebut} → ${repFin} | Portée : ${repPortee} | Généré le ${new Date().toLocaleString("fr-FR")}`,
+      textStartX,
+      27
+    );
+
+    // Ligne tricolore Bleu / Rouge LAMAS
+    doc.setDrawColor(0, 24, 230);
+    doc.setLineWidth(0.9);
+    doc.line(14, 31, 130, 31);
+    doc.setDrawColor(225, 6, 0);
+    doc.line(130, 31, 196, 31);
 
     const headers = rows.length ? Object.keys(rows[0]) : ["Info"];
     const body = rows.length
@@ -222,11 +267,23 @@ export default function RhPage() {
       : [["Aucune donnée sur cette période"]];
 
     autoTable(doc, {
-      startY: 32,
+      startY: 36,
       head: [headers],
       body,
-      headStyles: { fillColor: [0, 24, 230] },
-      styles: { fontSize: 8 },
+      theme: "striped",
+      headStyles: { fillColor: [0, 24, 230], textColor: 255, fontStyle: "bold" },
+      alternateRowStyles: { fillColor: [245, 245, 247] },
+      styles: { fontSize: 8, cellPadding: 3 },
+      didDrawPage: (data) => {
+        const pageCount = doc.getNumberOfPages();
+        doc.setFontSize(8);
+        doc.setTextColor(120);
+        doc.text(
+          `LAMAS Présences — Page ${data.pageNumber} / ${pageCount}`,
+          14,
+          doc.internal.pageSize.getHeight() - 8
+        );
+      },
     });
 
     doc.save(`LAMAS-${repType}-${new Date().toISOString().slice(0, 10)}.pdf`);
@@ -234,7 +291,14 @@ export default function RhPage() {
 
   function exportRapportRowsExcel(rows: Array<Record<string, unknown>>, name: string) {
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), "Rapport LAMAS");
+    const headerSheet = XLSX.utils.aoa_to_sheet([
+      ["LAMAS — Satisfaction Guaranteed (Système Biométrique TATVIK TMF20)"],
+      [`Rapport : ${repType}`, `Période : ${repDebut} → ${repFin}`, `Portée : ${repPortee}`],
+      [`Généré le : ${new Date().toLocaleString("fr-FR")}`],
+      [],
+    ]);
+    XLSX.utils.sheet_add_json(headerSheet, rows, { origin: "A5" });
+    XLSX.utils.book_append_sheet(wb, headerSheet, "Rapport LAMAS");
     XLSX.writeFile(wb, `${name}-${new Date().toISOString().slice(0, 10)}.xlsx`);
   }
 
