@@ -1,0 +1,199 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+enum Role {
+  ADMINISTRATEUR
+  RESPONSABLE_RH
+  EMPLOYE
+}
+
+model Utilisateur {
+  id             String       @id @default(cuid())
+  email          String       @unique
+  motDePasseHash String?
+  role           Role         @default(EMPLOYE)
+  name           String?
+  emailVerified  DateTime?
+  image          String?
+  employe        Employe?
+  corrections    Correction[]
+  auditLogs      AuditLog[]
+  accounts       Account[]
+  sessions       Session[]
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user Utilisateur @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String      @id @default(cuid())
+  sessionToken String      @unique
+  userId       String
+  expires      DateTime
+  user         Utilisateur @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model Service {
+  id       Int       @id @default(autoincrement())
+  nom      String    @unique
+  employes Employe[]
+}
+
+model Horaire {
+  id               Int       @id @default(autoincrement())
+  nom              String    @default("Horaire Standard")
+  heureDebut       String
+  heureFin         String
+  toleranceMinutes Int       @default(15)
+  employes         Employe[]
+}
+
+model JourFerie {
+  id        Int      @id @default(autoincrement())
+  date      DateTime @unique
+  nom       String
+  createdAt DateTime @default(now())
+}
+
+model Employe {
+  id                    Int                    @id @default(autoincrement())
+  matricule             String                 @unique
+  nom                   String
+  prenom                String
+  poste                 String
+  actif                 Boolean                @default(true)
+  consentementBiometrie Boolean                @default(false)
+  dateConsentement      DateTime?
+  codeSecoursHash       String?
+  utilisateurId         String?                @unique
+  utilisateur           Utilisateur?           @relation(fields: [utilisateurId], references: [id], onDelete: SetNull)
+  serviceId             Int?
+  service               Service?               @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  horaireId             Int?
+  horaire               Horaire?               @relation(fields: [horaireId], references: [id], onDelete: SetNull)
+  empreintes            EmpreinteBiometrique[]
+  pointages             Pointage[]
+  conges                Conge[]
+  createdAt             DateTime               @default(now())
+}
+
+model Appareil {
+  id             Int        @id @default(autoincrement())
+  nom            String
+  codePoste      String     @unique
+  modele         String     @default("TATVIK TMF20")
+  cleSecreteHash String
+  autorise       Boolean    @default(true)
+  pointages      Pointage[]
+  createdAt      DateTime   @default(now())
+}
+
+model EmpreinteBiometrique {
+  id                 Int      @id @default(autoincrement())
+  doigt              String   @default("Index droit")
+  gabaritChiffre     String
+  empreinteHash      String
+  dateEnregistrement DateTime @default(now())
+  active             Boolean  @default(true)
+  employeId          Int
+  employe            Employe  @relation(fields: [employeId], references: [id], onDelete: Cascade)
+}
+
+model Pointage {
+  id                   Int          @id @default(autoincrement())
+  clientEventId        String?      @unique
+  datePointage         DateTime
+  heureArrivee         DateTime
+  heureDepart          DateTime?
+  statut               String       @default("PRESENT")
+  enRetard             Boolean      @default(false)
+  minutesRetard        Int          @default(0)
+  methode              String       @default("BIOMETRIE_TMF20")
+  horaireDebutSnapshot String?
+  toleranceSnapshot    Int?
+  employeId            Int
+  employe              Employe      @relation(fields: [employeId], references: [id], onDelete: Cascade)
+  appareilId           Int?
+  appareil             Appareil?    @relation(fields: [appareilId], references: [id], onDelete: SetNull)
+  corrections          Correction[]
+}
+
+model Conge {
+  id        Int      @id @default(autoincrement())
+  dateDebut DateTime
+  dateFin   DateTime
+  motif     String
+  type      String   @default("CONGE")
+  statut    String   @default("EN_ATTENTE")
+  employeId Int
+  employe   Employe  @relation(fields: [employeId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+}
+
+model Correction {
+  id             Int         @id @default(autoincrement())
+  motif          String
+  ancienneValeur String
+  nouvelleValeur String
+  dateCorrection DateTime    @default(now())
+  pointageId     Int
+  pointage       Pointage    @relation(fields: [pointageId], references: [id], onDelete: Cascade)
+  utilisateurId  String
+  utilisateur    Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Restrict)
+}
+
+model AuditLog {
+  id            Int          @id @default(autoincrement())
+  action        String
+  cible         String
+  details       String?
+  utilisateurId String?
+  utilisateur   Utilisateur? @relation(fields: [utilisateurId], references: [id], onDelete: SetNull)
+  createdAt     DateTime     @default(now())
+}
+
+model RapportArchive {
+  id           Int      @id @default(autoincrement())
+  type         String
+  periodeDebut DateTime
+  periodeFin   DateTime
+  portee       String
+  moisCle      String?
+  version      Int      @default(1)
+  cloture      Boolean  @default(false)
+  auteurNom    String
+  donneesJson  String
+  createdAt    DateTime @default(now())
+}
